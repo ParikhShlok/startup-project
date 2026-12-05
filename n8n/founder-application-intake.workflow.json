@@ -1,0 +1,143 @@
+{
+  "name": "Founders & Builders — Application Intake (Starter)",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "founder-applications",
+        "responseMode": "responseNode",
+        "options": {
+          "allowedOrigins": "http://localhost:3000"
+        }
+      },
+      "id": "fb-webhook-intake",
+      "name": "Application Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [240, 300],
+      "webhookId": "founder-applications"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const allowedRoles = new Set(['Founder', 'Builder', 'Co-founder', 'Other']);\nconst readText = (value) => typeof value === 'string' ? value.trim() : '';\nconst isHttpUrl = (value) => {\n  if (!value) return true;\n  try {\n    const url = new URL(value);\n    return url.protocol === 'http:' || url.protocol === 'https:';\n  } catch {\n    return false;\n  }\n};\n\nreturn $input.all().map((item) => {\n  const body = item.json.body && typeof item.json.body === 'object' ? item.json.body : item.json;\n  const application = {\n    fullName: readText(body.fullName),\n    workEmail: readText(body.workEmail),\n    company: readText(body.company),\n    website: readText(body.website),\n    profile: readText(body.profile),\n    role: readText(body.role),\n    building: readText(body.building),\n    needs: readText(body.needs),\n    newsletterOptIn: body.newsletterOptIn === true,\n  };\n  const errors = [];\n  if (!application.fullName || application.fullName.length > 120) errors.push('fullName');\n  if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(application.workEmail) || application.workEmail.length > 254) errors.push('workEmail');\n  if (!application.company || application.company.length > 160) errors.push('company');\n  if (!allowedRoles.has(application.role)) errors.push('role');\n  if (!application.building || application.building.length > 3000) errors.push('building');\n  if (!application.needs || application.needs.length > 3000) errors.push('needs');\n  if (!isHttpUrl(application.website)) errors.push('website');\n  if (!isHttpUrl(application.profile)) errors.push('profile');\n  if (body.newsletterOptIn !== undefined && typeof body.newsletterOptIn !== 'boolean') errors.push('newsletterOptIn');\n  return { json: { isValid: errors.length === 0, errors, application } };\n});"
+      },
+      "id": "fb-validate-payload",
+      "name": "Validate Application",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [480, 300]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "fb-is-valid",
+              "leftValue": "={{ $json.isValid }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "fb-if-valid",
+      "name": "Application Valid?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [720, 300]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { accepted: false, message: 'Application storage is not connected yet.' } }}",
+        "options": {
+          "responseCode": 503
+        }
+      },
+      "id": "fb-respond-not-configured",
+      "name": "Respond — Storage Not Connected",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [980, 220]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { accepted: false, message: 'Please check the required application fields.', fields: $json.errors } }}",
+        "options": {
+          "responseCode": 400
+        }
+      },
+      "id": "fb-respond-invalid",
+      "name": "Respond — Invalid Application",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [980, 380]
+    }
+  ],
+  "connections": {
+    "Application Webhook": {
+      "main": [
+        [
+          {
+            "node": "Validate Application",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate Application": {
+      "main": [
+        [
+          {
+            "node": "Application Valid?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Application Valid?": {
+      "main": [
+        [
+          {
+            "node": "Respond — Storage Not Connected",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond — Invalid Application",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "f9ce58ea-3ba4-4d95-a0d3-9b27112b4701",
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "pinData": {},
+  "tags": []
+}
